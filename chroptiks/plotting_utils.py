@@ -665,13 +665,403 @@ def plotbar(x,height, fig=None, ax=None, makefigax=False,label='',
     Unit Test:
         >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), projection=None, sharex=None, sharey=None, makefigax=True)
         >>>plotbar(x=np.random.rand(100), height=np.random.rand(100), fig=fig, ax=ax, makefigax=False,label='', width=7, color='k',xlabel='', ylabel='', title='', xlim=[], ylim=[])
-        
+
     '''
-    
-    fig, ax  = figure_check(fig=fig, ax=ax, makefig=makefigax)    
+
+    fig, ax  = figure_check(fig=fig, ax=ax, makefig=makefigax)
     plt.bar(x,height, width=width, color=color, label='')
     set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title, xlim=xlim, ylim=ylim)
     return {'fig':fig,'ax':ax}
+
+def plotline(x, y, fig=None, ax=None, makefigax=True,
+             color='k', linewidth=2, linestyle='-', marker=None,
+             markersize=5, alpha=1.0, label='',
+             xlabel='', ylabel='', title='', xlim=[], ylim=[],
+             grid=False, legend=False, aspect='auto'):
+    '''
+    Function Description:
+        This function is used to create a line plot. It is a wrapper for plt.plot().
+    Args:
+        x = np.array
+        y = np.array
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        color = str or color value
+        linewidth = float
+        linestyle = str (-, --, -., :)
+        marker = str (o, s, ^, etc.) or None
+        markersize = float
+        alpha = float (0-1)
+        label = str
+        xlabel = str
+        ylabel = str
+        title = str
+        xlim = list [min, max]
+        ylim = list [min, max]
+        grid = bool
+        legend = bool
+        aspect = str
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>plotline(x=np.linspace(0,10,100), y=np.sin(np.linspace(0,10,100)), fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+    ax.plot(x, y, color=color, linewidth=linewidth, linestyle=linestyle,
+            marker=marker, markersize=markersize, alpha=alpha, label=label)
+    set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel,
+                   title=title, xlim=xlim, ylim=ylim, aspect=aspect)
+    if grid:
+        ax.grid(True, alpha=0.3)
+    if legend and label:
+        ax.legend()
+    return {'fig':fig, 'ax':ax}
+
+def plotviolin(data, positions=None, fig=None, ax=None, makefigax=True,
+               vert=True, widths=0.5, showmeans=True, showmedians=True,
+               xlabel='', ylabel='', title='', labels=None, grid=False):
+    '''
+    Function Description:
+        This function is used to create a violin plot. It is a wrapper for plt.violinplot().
+    Args:
+        data = list of arrays or 2D array
+        positions = array-like, positions of violins
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        vert = bool (vertical or horizontal orientation)
+        widths = float or array
+        showmeans = bool
+        showmedians = bool
+        xlabel = str
+        ylabel = str
+        title = str
+        labels = list of str
+        grid = bool
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>data = [np.random.normal(0, std, 100) for std in range(1, 4)]
+        >>>plotviolin(data, fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+
+    parts = ax.violinplot(data, positions=positions, vert=vert, widths=widths,
+                          showmeans=showmeans, showmedians=showmedians)
+
+    set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title)
+
+    if labels is not None:
+        if vert:
+            ax.set_xticks(positions if positions is not None else range(1, len(data)+1))
+            ax.set_xticklabels(labels)
+        else:
+            ax.set_yticks(positions if positions is not None else range(1, len(data)+1))
+            ax.set_yticklabels(labels)
+
+    if grid:
+        ax.grid(True, alpha=0.3, axis='y' if vert else 'x')
+
+    return {'fig':fig, 'ax':ax, 'parts':parts}
+
+def plotbox(data, positions=None, fig=None, ax=None, makefigax=True,
+            vert=True, patch_artist=True, widths=0.5,
+            notch=False, showmeans=True, meanline=False,
+            xlabel='', ylabel='', title='', labels=None,
+            grid=False, boxcolor='lightblue', mediancolor='red'):
+    '''
+    Function Description:
+        This function is used to create a box plot. It is a wrapper for plt.boxplot().
+    Args:
+        data = list of arrays or 2D array
+        positions = array-like, positions of boxes
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        vert = bool (vertical or horizontal orientation)
+        patch_artist = bool (fill boxes with color)
+        widths = float or array
+        notch = bool (show notched box)
+        showmeans = bool
+        meanline = bool (show mean as line)
+        xlabel = str
+        ylabel = str
+        title = str
+        labels = list of str
+        grid = bool
+        boxcolor = str
+        mediancolor = str
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>data = [np.random.normal(0, std, 100) for std in range(1, 4)]
+        >>>plotbox(data, fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+
+    bp = ax.boxplot(data, positions=positions, vert=vert, patch_artist=patch_artist,
+                    widths=widths, notch=notch, showmeans=showmeans, meanline=meanline)
+
+    # Color boxes if patch_artist is True
+    if patch_artist:
+        for patch in bp['boxes']:
+            patch.set_facecolor(boxcolor)
+
+    # Color median lines
+    for median in bp['medians']:
+        median.set_color(mediancolor)
+        median.set_linewidth(2)
+
+    set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title)
+
+    if labels is not None:
+        if vert:
+            ax.set_xticks(positions if positions is not None else range(1, len(data)+1))
+            ax.set_xticklabels(labels)
+        else:
+            ax.set_yticks(positions if positions is not None else range(1, len(data)+1))
+            ax.set_yticklabels(labels)
+
+    if grid:
+        ax.grid(True, alpha=0.3, axis='y' if vert else 'x')
+
+    return {'fig':fig, 'ax':ax, 'boxplot':bp}
+
+def plotheatmap(data, fig=None, ax=None, makefigax=True,
+                cmap='viridis', vmin=None, vmax=None,
+                aspect='auto', interpolation='nearest',
+                xlabel='', ylabel='', title='', cbar=True, cbarlabel='',
+                xticklabels=None, yticklabels=None):
+    '''
+    Function Description:
+        This function is used to create a heatmap. It is a wrapper for plt.imshow().
+    Args:
+        data = 2D np.array
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        cmap = str (colormap name)
+        vmin = float (minimum value for colormap)
+        vmax = float (maximum value for colormap)
+        aspect = str
+        interpolation = str (nearest, bilinear, etc.)
+        xlabel = str
+        ylabel = str
+        title = str
+        cbar = bool (show colorbar)
+        cbarlabel = str (colorbar label)
+        xticklabels = list of str
+        yticklabels = list of str
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>data = np.random.rand(10, 10)
+        >>>plotheatmap(data, fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+
+    im = ax.imshow(data, cmap=cmap, vmin=vmin, vmax=vmax,
+                   aspect=aspect, interpolation=interpolation, origin='lower')
+
+    set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title)
+
+    if xticklabels is not None:
+        ax.set_xticks(np.arange(len(xticklabels)))
+        ax.set_xticklabels(xticklabels)
+
+    if yticklabels is not None:
+        ax.set_yticks(np.arange(len(yticklabels)))
+        ax.set_yticklabels(yticklabels)
+
+    if cbar:
+        cbar = fig.colorbar(im, ax=ax)
+        if cbarlabel:
+            cbar.set_label(cbarlabel)
+
+    return {'fig':fig, 'ax':ax, 'im':im}
+
+def plotcontour(x, y, z, fig=None, ax=None, makefigax=True,
+                levels=10, cmap='viridis', filled=True, alpha=1.0,
+                linewidths=1.0, linestyles='solid',
+                xlabel='', ylabel='', title='', cbar=True, cbarlabel='',
+                vmin=None, vmax=None):
+    '''
+    Function Description:
+        This function is used to create a contour plot. It is a wrapper for plt.contour() or plt.contourf().
+    Args:
+        x = 1D or 2D np.array
+        y = 1D or 2D np.array
+        z = 2D np.array
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        levels = int or array-like (number of contour levels or specific levels)
+        cmap = str (colormap name)
+        filled = bool (use filled contours)
+        alpha = float
+        linewidths = float
+        linestyles = str
+        xlabel = str
+        ylabel = str
+        title = str
+        cbar = bool (show colorbar)
+        cbarlabel = str
+        vmin = float
+        vmax = float
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>x = np.linspace(-3, 3, 100)
+        >>>y = np.linspace(-3, 3, 100)
+        >>>X, Y = np.meshgrid(x, y)
+        >>>Z = np.sqrt(X**2 + Y**2)
+        >>>plotcontour(X, Y, Z, fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+
+    if filled:
+        cs = ax.contourf(x, y, z, levels=levels, cmap=cmap, alpha=alpha,
+                        vmin=vmin, vmax=vmax)
+    else:
+        cs = ax.contour(x, y, z, levels=levels, cmap=cmap, linewidths=linewidths,
+                       linestyles=linestyles, vmin=vmin, vmax=vmax, alpha=alpha)
+
+    set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title)
+
+    if cbar:
+        cbar = fig.colorbar(cs, ax=ax)
+        if cbarlabel:
+            cbar.set_label(cbarlabel)
+
+    return {'fig':fig, 'ax':ax, 'contour':cs}
+
+def plothexbin(x, y, fig=None, ax=None, makefigax=True,
+               gridsize=50, cmap='viridis', mincnt=1,
+               reduce_C_function=np.mean, C=None,
+               xlabel='', ylabel='', title='', cbar=True, cbarlabel='',
+               vmin=None, vmax=None, extent=None):
+    '''
+    Function Description:
+        This function is used to create a hexagonal binning plot. It is a wrapper for plt.hexbin().
+    Args:
+        x = np.array
+        y = np.array
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        gridsize = int (number of hexagons in x-direction)
+        cmap = str
+        mincnt = int (minimum count to display hexagon)
+        reduce_C_function = function (how to aggregate C values)
+        C = np.array (values to aggregate in bins)
+        xlabel = str
+        ylabel = str
+        title = str
+        cbar = bool
+        cbarlabel = str
+        vmin = float
+        vmax = float
+        extent = [xmin, xmax, ymin, ymax]
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>x = np.random.randn(10000)
+        >>>y = np.random.randn(10000)
+        >>>plothexbin(x, y, fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+
+    hb = ax.hexbin(x, y, gridsize=gridsize, cmap=cmap, mincnt=mincnt,
+                   reduce_C_function=reduce_C_function, C=C,
+                   vmin=vmin, vmax=vmax, extent=extent)
+
+    set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title)
+
+    if cbar:
+        cb = fig.colorbar(hb, ax=ax)
+        if cbarlabel:
+            cb.set_label(cbarlabel)
+
+    return {'fig':fig, 'ax':ax, 'hexbin':hb}
+
+def plotpie(sizes, labels=None, fig=None, ax=None, makefigax=True,
+            colors=None, explode=None, autopct='%1.1f%%',
+            startangle=90, shadow=False, title=''):
+    '''
+    Function Description:
+        This function is used to create a pie chart. It is a wrapper for plt.pie().
+    Args:
+        sizes = array-like (wedge sizes)
+        labels = list of str
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        colors = list of colors
+        explode = array-like (fraction of radius to offset each wedge)
+        autopct = str or function (format percentage labels)
+        startangle = float (rotate start angle)
+        shadow = bool
+        title = str
+    Unit Test:
+        >>>fig, ax = figure_check(fig=None, ax=None, shape=(1,1), makefigax=True)
+        >>>sizes = [30, 25, 20, 15, 10]
+        >>>labels = ['A', 'B', 'C', 'D', 'E']
+        >>>plotpie(sizes, labels=labels, fig=fig, ax=ax, makefigax=False)
+    '''
+    fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
+
+    wedges, texts, autotexts = ax.pie(sizes, labels=labels, colors=colors,
+                                        explode=explode, autopct=autopct,
+                                        startangle=startangle, shadow=shadow)
+
+    if title:
+        ax.set_title(title)
+
+    ax.axis('equal')  # Equal aspect ratio ensures that pie is drawn as a circle
+
+    return {'fig':fig, 'ax':ax, 'wedges':wedges, 'texts':texts, 'autotexts':autotexts}
+
+def plotpolar(theta, r, fig=None, ax=None, makefigax=True,
+              color='k', linewidth=2, linestyle='-', marker=None,
+              markersize=5, alpha=1.0, label='',
+              title='', grid=True, legend=False):
+    '''
+    Function Description:
+        This function is used to create a polar plot. It is a wrapper for plt.plot() in polar coordinates.
+    Args:
+        theta = np.array (angles in radians)
+        r = np.array (radii)
+        fig = None or plt.figure
+        ax = None or plt.axis
+        makefigax = bool
+        color = str or color value
+        linewidth = float
+        linestyle = str
+        marker = str or None
+        markersize = float
+        alpha = float
+        label = str
+        title = str
+        grid = bool
+        legend = bool
+    Unit Test:
+        >>>fig = plt.figure()
+        >>>ax = fig.add_subplot(111, projection='polar')
+        >>>theta = np.linspace(0, 2*np.pi, 100)
+        >>>r = np.abs(np.sin(2*theta))
+        >>>plotpolar(theta, r, fig=fig, ax=ax, makefigax=False)
+    '''
+    if makefigax:
+        fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax, projection='polar')
+
+    ax.plot(theta, r, color=color, linewidth=linewidth, linestyle=linestyle,
+            marker=marker, markersize=markersize, alpha=alpha, label=label)
+
+    if title:
+        ax.set_title(title)
+
+    if grid:
+        ax.grid(True, alpha=0.3)
+
+    if legend and label:
+        ax.legend()
+
+    return {'fig':fig, 'ax':ax}
 
 class Plot:
     '''
@@ -690,11 +1080,19 @@ class Plot:
         return plotoutputs
         
         
-hist1d = Plot(plothist)              
-hist2d = Plot(plot2dhist)                
+hist1d = Plot(plothist)
+hist2d = Plot(plot2dhist)
 scat = Plot(scatter)
 p3d  = Plot(plot3d)
 bar = Plot(plotbar)
+line = Plot(plotline)
+violin = Plot(plotviolin)
+box = Plot(plotbox)
+heatmap = Plot(plotheatmap)
+contour = Plot(plotcontour)
+hexbin = Plot(plothexbin)
+pie = Plot(plotpie)
+polar = Plot(plotpolar)
 
 
 
