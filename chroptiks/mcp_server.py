@@ -1,0 +1,338 @@
+"""
+Chroptiks MCP server.
+
+Exposes the chroptiks NPC team jinxes as MCP tools so Claude Code and other
+MCP clients can generate plots through natural language.
+
+Usage:
+    python -m chroptiks.mcp_server
+    python -m chroptiks.mcp_server --npc chroptiks
+    python -m chroptiks.mcp_server --team /path/to/custom/npc_team
+
+MCP config (add to your Claude Code / client config):
+    {
+      "mcpServers": {
+        "chroptiks": {
+          "command": "python",
+          "args": ["-m", "chroptiks.mcp_server"]
+        }
+      }
+    }
+"""
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Optional
+
+
+def _default_team_path() -> str:
+    """Return the path to the bundled chroptiks npc_team directory."""
+    here = Path(__file__).resolve().parent
+    bundled = here / "npc_team"
+    if bundled.is_dir():
+        return str(bundled)
+    raise FileNotFoundError("Bundled chroptiks/npc_team directory not found")
+
+
+def discover_team_path(explicit_path: Optional[str] = None) -> str:
+    """Find the team directory: explicit > cwd/npc_team > bundled."""
+    if explicit_path and os.path.isdir(explicit_path):
+        return os.path.abspath(explicit_path)
+
+    cwd_team = os.path.join(os.getcwd(), "npc_team")
+    if os.path.isdir(cwd_team):
+        return cwd_team
+
+    return _default_team_path()
+
+
+class ChroptiksServerState:
+    """Holds the loaded team, all NPCs, and tracks the active NPC."""
+
+    def __init__(self, team_path: str, npc_name: Optional[str] = None):
+        from npcpy.npc_compiler import Team
+
+        self.team_path = team_path
+        self.mcp = None
+
+        print(f"[chroptiks-mcp] Loading team from {team_path}", file=sys.stderr)
+        self.team = Team(team_path=team_path)
+
+        if npc_name:
+            if npc_name in self.team.npcs:
+                self.active_npc = self.team.npcs[npc_name]
+            else:
+                available = list(self.team.npcs.keys())
+                print(
+                    f"[chroptiks-mcp] ERROR: NPC '{npc_name}' is not in team. "
+                    f"Available: {available}.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+        elif self.team.forenpc:
+            self.active_npc = self.team.forenpc
+        elif self.team.npcs:
+            self.active_npc = next(iter(self.team.npcs.values()))
+        else:
+            self.active_npc = None
+
+        self._registered_jinx_names = set()
+
+        if self.active_npc:
+            print(f"[chroptiks-mcp] Active NPC: {self.active_npc.name}", file=sys.stderr)
+        else:
+            print("[chroptiks-mcp] WARNING: No NPC loaded", file=sys.stderr)
+
+        print(f"[chroptiks-mcp] NPCs: {list(self.team.npcs.keys())}", file=sys.stderr)
+
+    def get_system_prompt_text(self) -> str:
+        """Build the personality prompt for the active NPC."""
+        npc = self.active_npc
+        if not npc:
+            return "No active NPC"
+        directive = npc.primary_directive or ""
+        tools = list(npc.jinxes_dict.keys())
+        other_npcs = {
+            n: list(obj.jinxes_dict.keys())
+            for n, obj in self.team.npcs.items()
+            if n != npc.name
+        }
+        prompt = f"You are {npc.name}.\n\n{directive}\n\n"
+        prompt += f"Your tools: {tools}\n"
+        if "delegate" in npc.jinxes_dict:
+            prompt += "Use 'delegate' for tools you don't have.\n"
+        prompt += "\nOther NPCs:\n"
+        for n, t in other_npcs.items():
+            prompt += f"  @{n}: {t}\n"
+        return prompt
+
+    def is_authorized(self, tool_name: str) -> bool:
+        if not self.active_npc:
+            return False
+        return tool_name in self.active_npc.jinxes_dict
+
+    def get_rejection_message(self, tool_name: str) -> str:
+        npc = self.active_npc
+        name = npc.name if npc else "unknown"
+        capable_npcs = [
+            n for n, obj in self.team.npcs.items()
+            if tool_name in obj.jinxes_dict
+        ]
+        msg = f"Tool '{tool_name}' not permitted for NPC '{name}'. "
+        if capable_npcs:
+            msg += f"NPCs with '{tool_name}': {capable_npcs}. "
+            if npc and "delegate" in npc.jinxes_dict:
+                msg += "Use 'delegate' to have one of them run it."
+        return msg
+
+    def execute_jinx(self, tool_name: str, args: dict) -> str:
+        npc = self.active_npc
+        if not self.is_authorized(tool_name):
+            return self.get_rejection_message(tool_name)
+
+        jinx = npc.jinxes_dict.get(tool_name) if npc else None
+        if not jinx:
+            jinx = self.team.jinxes_dict.get(tool_name)
+        if not jinx:
+            return f"Jinx '{tool_name}' not found."
+
+        if hasattr(jinx, '_raw_steps') and jinx._raw_steps:
+            from jinja2.sandbox import SandboxedEnvironment
+            env = SandboxedEnvironment()
+            for raw_step in jinx._raw_steps:
+                if raw_step.get('engine') and raw_step['engine'] not in ('python', 'bash'):
+                    for k, v in raw_step.items():
+                        if k in ('engine', 'name'):
+                            continue
+                        if isinstance(v, str) and '{{' in v:
+                            try:
+                                v = env.from_string(v).render(**args)
+                            except Exception:
+                                pass
+                        elif isinstance(v, dict):
+                            rendered = {}
+                            for dk, dv in v.items():
+                                if isinstance(dv, str) and '{{' in dv:
+                                    try:
+                                        dv = env.from_string(dv).render(**args)
+                                    except Exception:
+                                        pass
+                                rendered[dk] = dv
+                            v = rendered
+                        args[k] = v
+
+        try:
+            start = time.time()
+            result = jinx.execute(
+                input_values=args,
+                npc=npc,
+                jinja_env=getattr(npc, 'jinja_env', None),
+            )
+            duration_ms = int((time.time() - start) * 1000)
+
+            if isinstance(result, dict):
+                output = str(result.get("output", "")) or json.dumps(result, default=str)
+            else:
+                output = str(result)
+
+            return output
+        except Exception as e:
+            return f"Jinx execution error: {e}"
+
+    async def switch_npc(self, npc_name: str, ctx=None) -> str:
+        """Switch active NPC, swap tools, notify client."""
+        if npc_name not in self.team.npcs:
+            return f"NPC '{npc_name}' not found. Available: {list(self.team.npcs.keys())}"
+
+        self.active_npc = self.team.npcs[npc_name]
+
+        if self.mcp:
+            for name in list(self._registered_jinx_names):
+                try:
+                    self.mcp.remove_tool(name)
+                except Exception:
+                    pass
+            self._registered_jinx_names.clear()
+
+            _register_jinxes(self.mcp, self)
+
+            if ctx:
+                try:
+                    session = ctx.request_context.session
+                    await session.send_tool_list_changed()
+                except Exception as e:
+                    print(f"[chroptiks-mcp] tool list notify error: {e}", file=sys.stderr)
+
+        print(f"[chroptiks-mcp] Switched to {npc_name}", file=sys.stderr)
+        return self.get_system_prompt_text()
+
+
+def _make_jinx_handler(state, jname, params, desc):
+    """Create an async handler function for a jinx."""
+    if not params:
+        async def handler(input: str = "") -> str:
+            return state.execute_jinx(jname, {"input": input})
+    elif len(params) == 1:
+        pname = list(params.keys())[0]
+        async def handler(input: str = "") -> str:
+            return state.execute_jinx(jname, {pname: input})
+        desc = f"{desc}\n\nArgs:\n    input: {params[pname]}"
+    else:
+        param_doc = "\n".join(f"    {k}: {v}" for k, v in params.items())
+        async def handler(kwargs_json: str = "{}") -> str:
+            try:
+                args = json.loads(kwargs_json) if kwargs_json else {}
+            except json.JSONDecodeError:
+                args = {"input": kwargs_json}
+            return state.execute_jinx(jname, args)
+        desc = f"{desc}\n\nPass arguments as JSON:\n{param_doc}"
+    handler.__name__ = jname
+    handler.__doc__ = desc
+    return handler
+
+
+def _register_jinxes(mcp, state):
+    """Register the active NPC's jinxes as MCP tools."""
+    if not state.active_npc:
+        return
+
+    for jinx_name, jinx_obj in state.active_npc.jinxes_dict.items():
+        _desc = jinx_obj.description or f"Jinx: {jinx_name}"
+
+        params = {}
+        for inp in (jinx_obj.inputs or []):
+            if isinstance(inp, str):
+                params[inp] = f"Parameter: {inp}"
+            elif isinstance(inp, dict):
+                pname = list(inp.keys())[0]
+                default = inp.get(pname, "")
+                params[pname] = f"Parameter: {pname} (default: {default})"
+
+        handler = _make_jinx_handler(state, jinx_name, params, _desc)
+        try:
+            mcp.add_tool(handler)
+            state._registered_jinx_names.add(jinx_name)
+        except Exception as e:
+            print(f"[chroptiks-mcp] Failed to register {jinx_name}: {e}", file=sys.stderr)
+
+
+def build_server(state: "ChroptiksServerState"):
+    """Build and return a FastMCP server from a ChroptiksServerState."""
+    from mcp.server.fastmcp import FastMCP, Context
+
+    mcp = FastMCP("chroptiks_mcp")
+    state.mcp = mcp
+
+    _register_jinxes(mcp, state)
+
+    for npc_name in state.team.npcs:
+        def make_npc_prompt(name):
+            @mcp.prompt(name=f"npc_{name}")
+            async def npc_prompt(ctx: Context) -> str:
+                result = await state.switch_npc(name, ctx=ctx)
+                return result
+            npc_prompt.__name__ = f"npc_{name}_prompt"
+            npc_prompt.__doc__ = f"Switch to {name} and adopt their personality and tools."
+            return npc_prompt
+        make_npc_prompt(npc_name)
+
+    @mcp.prompt(name="npc_team")
+    async def team_prompt() -> str:
+        """Overview of all NPCs in the team."""
+        lines = []
+        for name, npc_obj in state.team.npcs.items():
+            active = " (active)" if npc_obj == state.active_npc else ""
+            directive = (npc_obj.primary_directive or "").strip().split("\n")[0][:120]
+            tools = list(npc_obj.jinxes_dict.keys())
+            lines.append(f"@{name}{active}: {directive}\n  tools: {tools}")
+        return "\n\n".join(lines)
+
+    @mcp.prompt(name="npc_bootstrap")
+    async def bootstrap_prompt() -> str:
+        """Active NPC personality and team roster."""
+        parts = [state.get_system_prompt_text()]
+        parts.append("\n--- Team Roster ---")
+        for name, npc_obj in state.team.npcs.items():
+            active = " (active)" if npc_obj == state.active_npc else ""
+            directive = (npc_obj.primary_directive or "").strip().split("\n")[0][:120]
+            parts.append(f"  @{name}{active}: {directive}")
+        return "\n".join(parts)
+
+    @mcp.resource("npc://system_prompt")
+    async def get_system_prompt() -> str:
+        return state.get_system_prompt_text()
+
+    @mcp.resource("npc://team_context")
+    async def get_team_context() -> str:
+        if hasattr(state.team, "team_ctx") and state.team.team_ctx:
+            return json.dumps(state.team.team_ctx, indent=2, default=str)
+        ctx = getattr(state.team, "context", None)
+        return ctx if ctx else "No team context loaded"
+
+    return mcp
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Chroptiks MCP server")
+    parser.add_argument("--npc", type=str, default=None, help="NPC to start as")
+    parser.add_argument("--team", type=str, default=None, help="Path to npc_team directory")
+    parser.add_argument("--transport", type=str, default="stdio", choices=["stdio", "sse"])
+    args = parser.parse_args()
+
+    team_path = discover_team_path(args.team)
+    state = ChroptiksServerState(team_path=team_path, npc_name=args.npc)
+    mcp = build_server(state)
+
+    npc_label = state.active_npc.name if state.active_npc else "none"
+    print(f"[chroptiks-mcp] Starting as '{npc_label}' from {team_path}", file=sys.stderr)
+    print(f"[chroptiks-mcp] Tools: {list(state._registered_jinx_names)}", file=sys.stderr)
+    mcp.run(transport=args.transport)
+
+
+if __name__ == "__main__":
+    main()

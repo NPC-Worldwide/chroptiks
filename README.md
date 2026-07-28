@@ -80,3 +80,93 @@ scat.plot(x, y, bin_y=True, size_y_bin=0.1, percentiles=True, xlabel='X', ylabel
 
 
 ```
+
+## Agent usage
+
+`chroptiks` now ships with an NPC team, an MCP server, and bundled matplotlib style defaults so agents can generate plots from natural-language prompts.
+
+### Install with agent dependencies
+
+```bash
+pip install chroptiks[agent]
+```
+
+Or from source:
+
+```bash
+pip install -e ".[agent]"
+```
+
+### MCP server
+
+Run the bundled MCP server (uses `npcpy` + `mcp`):
+
+```bash
+python -m chroptiks.mcp_server
+```
+
+Add to your Claude Code / MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "chroptiks": {
+      "command": "python",
+      "args": ["-m", "chroptiks.mcp_server"]
+    }
+  }
+}
+```
+
+Generate a standalone server:
+
+```bash
+python -m chroptiks.build_mcp_server ./chroptiks_mcp_server
+```
+
+### Programmatic NPC team usage
+
+```python
+import json
+from npcpy.npc_compiler import Team
+
+team = Team(team_path='chroptiks/npc_team')
+npc = team.npcs['chroptiks']
+
+result = npc.jinxes_dict['hist1d_plot'].execute(
+    input_values={
+        'data_json': json.dumps([1, 2, 3, 4, 5]),
+        'kwargs_json': json.dumps({'bins': 10, 'xlabel': 'X'}),
+        'output_path': '/tmp/out.png',
+    },
+    npc=npc,
+)
+print(result['output'])
+```
+
+### Skills
+
+The jinxes in `chroptiks/npc_team/jinxes/lib/` are the canonical skill source.
+Run the generator to produce npcpy skill folders:
+
+```bash
+python scripts/generate_skills.py
+```
+
+This writes `skills/<jinx_name>/SKILL.md` + step `.py` files for npcpy / Codex.
+
+Install the git hook so generated skills stay in sync:
+
+```bash
+python scripts/install_hooks.py
+```
+
+
+### Bundled style
+
+Importing `chroptiks.plotting_utils` automatically applies the bundled `matplotlibrc` (serif fonts, LaTeX, large labels, minor ticks, etc.). Re-apply or inspect it anytime:
+
+```python
+from chroptiks.style import apply_chroptiks_style
+apply_chroptiks_style()
+```

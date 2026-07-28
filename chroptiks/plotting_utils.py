@@ -1,3 +1,4 @@
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import matplotlib.cm as cm
@@ -9,8 +10,9 @@ import matplotlib.dates as mdates
 
 from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
                                   AutoMinorLocator)
+from . import style  # applies the bundled chroptiks matplotlibrc
+
 plt.rc('font', family='serif')
-plt.rc('text', usetex=False)#set to true if available?
 plt.ion()
 
 dtFmt=mdates.DateFormatter('%b-%Y')
@@ -151,7 +153,7 @@ def set_aesthetics(fig = None, ax=None,makefigax=False, **kwargs):
     if kwargs.get('xlim'):
         ax.set_xlim(kwargs['xlim'])
     if kwargs.get('ylim'):
-        ax.set_xlim(kwargs['xlim'])
+        ax.set_ylim(kwargs['ylim'])
     if kwargs.get('xlabel'):
         ax.set_xlabel(kwargs['xlabel'])        
     if kwargs.get('xlabel'):
@@ -224,19 +226,22 @@ def scatter(x,y, plotdata=True,  fig=None, ax=None, makefigax=True,
     
     '''
     fig, ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
-    print(fig, ax)
     if plotdata:
-        ax.scatter(x,y, facecolor=facecolor, 
-            cmap=cmap,
-            edgecolor=edgecolor, 
+        scatter_kwargs = dict(
+            facecolor=facecolor,
+            edgecolor=edgecolor,
             alpha=alpha,
-            color=color, 
-            c = ccode,
-            marker=marker, 
-            s=s, 
-            vmin=vmin, 
+            color=color,
+            c=ccode,
+            marker=marker,
+            s=s,
+            vmin=vmin,
             vmax=vmax,
-            label=label)
+            label=label,
+        )
+        if ccode is not None:
+            scatter_kwargs['cmap'] = cmap
+        ax.scatter(x, y, **scatter_kwargs)
     set_aesthetics(xlabel=xlabel, 
             ylabel=ylabel,  
             aspect=aspect, 
@@ -245,20 +250,16 @@ def scatter(x,y, plotdata=True,  fig=None, ax=None, makefigax=True,
             fig=fig, ax=ax, makefigax=False)
     if bin_y:
         outs = plot2dhist(x,y,data=False, ax=ax, fig=fig, makefigax=False,
-            label=binlabel,bin_y=bin_y, 
+            label=binlabel,bin_y=bin_y,
             lim=lim, setplotlims=setplotlims, bin_stat_y=bin_stat_y,
             size_y_bin=size_y_bin, counting_thresh=counting_thresh, percentiles = percentiles
             )
-        if plotdata:
-            if percentiles:
-                ax.plot(outs['xmid'], outs['bins16'], linecolor+'-.', linewidth=linewidth )
-                ax.plot(outs['xmid'], outs['bins84'], linecolor+'-.', linewidth=linewidth)
-            ax.plot(outs['xmid'], outs['avg_y'], linewidth=linewidth, color=linecolor, label=binlabel)
-            return outs
-        else:
-            if plotdata:
-                ax.plot(outs['xmid'], outs['avg_y'], linewidth=linewidth, color=linecolor,label=binlabel)        
+        if percentiles:
+            ax.plot(outs['xmid'], outs['bins16'], linecolor+'-.', linewidth=linewidth)
+            ax.plot(outs['xmid'], outs['bins84'], linecolor+'-.', linewidth=linewidth)
+        ax.plot(outs['xmid'], outs['avg_y'], linewidth=linewidth, color=linecolor, label=binlabel)
         return outs
+    return {'fig': fig, 'ax': ax}
 def error(x,y, plotdata=True,  fig=None, ax=None, makefigax=True,
             #for plt.error
             xerr=[], yerr=[], elinewidth=0.1,
@@ -331,19 +332,14 @@ def error(x,y, plotdata=True,  fig=None, ax=None, makefigax=True,
             ylim = ylim, fig = fig, ax=ax, makefigax=makefigax)
     if bin_y:
         outs = plot2dhist(x,y,data=False,  ax=ax, fig=fig, makefigax=False,
-            label=binlabel,bin_y=bin_y, 
+            label=binlabel,bin_y=bin_y,
             lim=lim, setplotlims=setplotlims, bin_stat_y=bin_stat_y,
             size_y_bin=size_y_bin, counting_thresh=counting_thresh, percentiles = percentiles,)
-        if plotdata:
-            if percentiles:
-                ax.plot(outs['xmid'], outs['bins16'], linecolor+'-.', linewidth=linewidth )
-                ax.plot(outs['xmid'], outs['bins84'], linecolor+'-.', linewidth=linewidth)
-            ax.plot(outs['xmid'], outs['avg_y'], linewidth=linewidth, color=linecolor, label=binlabel)
-            return outs
-        else:
-            if plotdata:
-                ax.plot(outs['xmid'], outs['avg_y'], linewidth=linewidth, color=linecolor,label=binlabel)        
-        return outs    
+        if percentiles:
+            ax.plot(outs['xmid'], outs['bins16'], linecolor+'-.', linewidth=linewidth)
+            ax.plot(outs['xmid'], outs['bins84'], linecolor+'-.', linewidth=linewidth)
+        ax.plot(outs['xmid'], outs['avg_y'], linewidth=linewidth, color=linecolor, label=binlabel)
+        return outs
 
 def plot2dhist(x,y,
                nx=200,
@@ -447,7 +443,6 @@ def plot2dhist(x,y,
     if len(bin_quantity) != 0:
         if type(bin_quantity)!=np.array:
             bin_quantity = np.copy(np.array(bin_quantity))
-    print(makefigax)
     fig,ax = figure_check(fig=fig, ax=ax, makefigax=makefigax)
     if nan:
         fin_  = finite(x) & finite(y)         
@@ -527,9 +522,10 @@ def plot2dhist(x,y,
                         plt.plot(xmid[good_y], bins_up[good_y], ybincolsty_perc, linewidth=linewid, label=label, zorder=zorder)
                         plt.plot(xmid[good_y], bins_down[good_y], ybincolsty_perc, linewidth=linewid, label=label, zorder=zorder)
                         
-                if percentiles: 
-                    return {'fig':fig,'ax':ax,'xmid': xmid[good_y], 'avg_y':avg_y[good_y], 'avg_quant':avg_quant, 'bins_down':bins_down[good_y], 'bins_up':bins_up[good_y]      }            
+                if percentiles:
+                    return {'fig':fig,'ax':ax,'xmid': xmid[good_y], 'avg_y':avg_y[good_y], 'avg_quant':avg_quant, 'bins_down':bins_down[good_y], 'bins_up':bins_up[good_y]      }
                 return {'fig':fig, 'ax':ax, 'xmid':xmid[good_y], 'avg_y':avg_y[good_y], 'avg_quant':avg_quant}
+        return {'fig':fig, 'ax':ax, 'hist':hist, 'extent':extent}
     else:
         ccode_avgs = np.zeros_like(hist)
         for i in range(len(xedges)-1):
@@ -607,12 +603,12 @@ def plothist(x, bins=10, range=(), linewidth=1, datetime=False,
         ax.step(bncenters, cnts, linewidth=linewidth, linestyle=linestyle, label=label, color=c)
         ylim = [0, np.max(cnts)+np.max(cnts)/10]
         set_aesthetics(ax=ax, fig=fig, makefigax=False, ylim=ylim, xlim=range, xlabel=xlabel, ylabel=ylabel)
-        int_ = scipy.integrate.simps(cnts, x=bncenters)
+        int_ = scipy.integrate.simpson(cnts, x=bncenters)
         return {'fig':fig, 'ax':ax,'bncenters':bncenters, 'cnts':cnts, 'int_':int_}
     else:
         if normed:
             cnts = cnts/np.sum(cnts)
-        int_ = scipy.integrate.simps(cnts, x=bncenters)
+        int_ = scipy.integrate.simpson(cnts, x=bncenters)
         ylim = [0, np.max(np.cumsum(cnts))+np.max(np.cumsum(cnts))/10]
         set_aesthetics(ax=ax, fig=fig, makefigax=False, ylim=ylim, xlim=range, xlabel=xlabel, ylabel=ylabel, datetime=datetime)        
         if reverse:
@@ -622,7 +618,7 @@ def plothist(x, bins=10, range=(), linewidth=1, datetime=False,
         else:        
             plt.plot(bncenters, np.cumsum(cnts), label=label, color=c)
             return {'fig':fig, 'ax':ax,'bncenters':bncenters, 'cumsum':np.cumsum(cnts), 'int':int_}
-def plot3d(x,y,z, ax = None, fig = None, makefigax=False):
+def plot3d(x,y,z, ax = None, fig = None, makefigax=True):
     '''
     Function Description:
         This function is used to create a 3D plot. It is a wrapper for plt.scatter() and plt.show().
@@ -639,11 +635,10 @@ def plot3d(x,y,z, ax = None, fig = None, makefigax=False):
         
     '''
     from mpl_toolkits.mplot3d import Axes3D
-    fig, ax  = figure_check(fig=fig, ax=ax, makefig=makefigax, projection='3d')
+    fig, ax  = figure_check(fig=fig, ax=ax, makefigax=makefigax, projection='3d')
     ax.scatter(x,y,z, s=0.1, alpha=0.1)
-    plt.show()
     return {'fig':fig,'ax':ax}
-def plotbar(x,height, fig=None, ax=None, makefigax=False,label='',
+def plotbar(x,height, fig=None, ax=None, makefigax=True,label='',
             width=7, color='k',xlabel='', ylabel='', title='', xlim=[], ylim=[]):
     '''
     Function Description:
@@ -668,7 +663,7 @@ def plotbar(x,height, fig=None, ax=None, makefigax=False,label='',
         
     '''
     
-    fig, ax  = figure_check(fig=fig, ax=ax, makefig=makefigax)    
+    fig, ax  = figure_check(fig=fig, ax=ax, makefigax=makefigax)
     plt.bar(x,height, width=width, color=color, label='')
     set_aesthetics(fig=fig, ax=ax, xlabel=xlabel, ylabel=ylabel, title=title, xlim=xlim, ylim=ylim)
     return {'fig':fig,'ax':ax}
@@ -690,11 +685,10 @@ class Plot:
         return plotoutputs
         
         
-hist1d = Plot(plothist)              
-hist2d = Plot(plot2dhist)                
+hist1d = Plot(plothist)
+hist2d = Plot(plot2dhist)
 scat = Plot(scatter)
 p3d  = Plot(plot3d)
 bar = Plot(plotbar)
-
 
 

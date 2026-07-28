@@ -1,0 +1,11 @@
+repos:
+  - repo: local
+    hooks:
+      - id: generate-chroptiks-skills
+        name: Generate chroptiks skills from jinxes
+        entry: python scripts/generate_skills.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+        files: ^chroptiks/npc_team/.*\.jinx$

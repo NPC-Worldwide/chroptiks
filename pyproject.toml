@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chroptiks"
+version = "0.2.0"
+description = "Agent-friendly plotting utilities built on matplotlib, numpy, and scipy."
+readme = "README.rst"
+license = {text = "MIT"}
+authors = [{name = "Chris Agostino", email = "cjp.agostino@gmail.com"}]
+keywords = ["matplotlib", "plotting", "utilities", "agent", "mcp", "npc"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+requires-python = ">=3.9"
+dependencies = [
+    "matplotlib",
+    "numpy",
+    "scipy",
+]
+
+[project.optional-dependencies]
+agent = [
+    "npcpy",
+    "mcp",
+]
+test = [
+    "pytest",
+    "pytest-cov",
+]
+
+[project.urls]
+Homepage = "https://github.com/cagostino/chroptiks"
+
+[tool.setuptools]
+packages = ["chroptiks"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+chroptiks = ["matplotlibrc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
